@@ -147,4 +147,13 @@ assert.equal(card._timerDisplay(), "10:00");
 card._timerBaseAt = Date.now() - 10000;
 assert.equal(card._timerDisplay(), "09:50");
 
+// Timer is only shown while a cook program is active, not while idle/keep warm.
+card._cooker.entities.status = "sensor.rice_cooker_status";
+card._hass.states["sensor.rice_cooker_status"] = { state: "Running" };
+assert.equal(card.isRunning(), true);
+card._hass.states["sensor.rice_cooker_status"] = { state: "Idle" };
+assert.equal(card.isRunning(), false);
+card._hass.states["sensor.rice_cooker_status"] = { state: "Keep Warm" };
+assert.equal(card.isRunning(), false);
+
 console.log("card service payloads ok");

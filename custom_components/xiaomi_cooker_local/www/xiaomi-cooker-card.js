@@ -39,6 +39,7 @@ class XiaomiCookerCard extends HTMLElement {
     this._timerBaseSeconds = null;
     this._timerBaseAt = 0;
     this._timerSourceSig = null;
+    this._timerWasRunning = false;
   }
 
   connectedCallback() {
@@ -205,7 +206,12 @@ class XiaomiCookerCard extends HTMLElement {
   }
 
   _syncTimerTicker() {
-    const running = Boolean(this._hass && this._timerEntityId() && !this.isIdle());
+    const running = Boolean(this._hass && this._timerEntityId() && this.isRunning());
+    if (running && !this._timerWasRunning) {
+      this._timerSourceSig = null;
+      this._syncTimerSource();
+    }
+    this._timerWasRunning = running;
     if (running && !this._timerInterval) {
       this._timerInterval = setInterval(() => this._updateTimerDisplay(), 5000);
       return;
@@ -365,6 +371,18 @@ class XiaomiCookerCard extends HTMLElement {
     );
   }
 
+  isRunning() {
+    const statusState = String(this.state("status") || "").toLowerCase();
+    return (
+      statusState === "running" ||
+      statusState === "cooking" ||
+      statusState === "starting" ||
+      statusState === "resuming" ||
+      statusState === "cook reservation" ||
+      statusState === "delayed start"
+    );
+  }
+
   async refreshFavorites(render = true) {
     const response = await this.run("list_favorites", {}, true);
     this._favorites = response?.recipes || [];
@@ -459,6 +477,7 @@ class XiaomiCookerCard extends HTMLElement {
     const warning =
       translation && translation !== "ok" && translation !== "OK" ? translation : "";
     const isIdle = this.isIdle();
+    const showTimer = this.isRunning();
 
     const modeEntity = this.entity("cook_mode") || this.entity("profile");
     const modeState = modeEntity ? this._hass?.states?.[modeEntity] : null;
@@ -737,13 +756,17 @@ class XiaomiCookerCard extends HTMLElement {
         ${refreshProgress}
         ${
           cooker
-            ? `<div class="grid status">
+            ? `<div class="grid ${showTimer ? "status" : "single"}">
                 <div class="metric"><span>Current action</span><strong>${escapeHtml(
                   this.state("current_action") || this.state("status")
                 )}</strong></div>
-                <div class="metric"><span>Timer remaining</span><strong data-timer-remaining>${escapeHtml(
-                  this._timerDisplay()
-                )}</strong></div>
+                ${
+                  showTimer
+                    ? `<div class="metric"><span>Timer remaining</span><strong data-timer-remaining>${escapeHtml(
+                        this._timerDisplay()
+                      )}</strong></div>`
+                    : ""
+                }
               </div>`
             : ""
         }
