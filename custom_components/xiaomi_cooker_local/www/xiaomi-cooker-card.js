@@ -372,15 +372,7 @@ class XiaomiCookerCard extends HTMLElement {
   }
 
   isRunning() {
-    const statusState = String(this.state("status") || "").toLowerCase();
-    return (
-      statusState === "running" ||
-      statusState === "cooking" ||
-      statusState === "starting" ||
-      statusState === "resuming" ||
-      statusState === "cook reservation" ||
-      statusState === "delayed start"
-    );
+    return !this.isIdle();
   }
 
   async refreshFavorites(render = true) {
