@@ -99,4 +99,5 @@ def test_cookers_resolves_native_entities() -> None:
     assert cooker["name"] == "Kitchen cooker"
     assert cooker["entities"]["query"] == "text.cooker_recipe_query"
     assert cooker["entities"]["status"] == "sensor.cooker_status_name"
+    assert cooker["entities"]["timer_remaining"] == "sensor.cooker_timer_seconds"
     assert len(cooker["entities"]) == len(_ENTITY_LOOKUPS)

@@ -35,6 +35,18 @@ class XiaomiCookerCard extends HTMLElement {
     this._message = "";
     this._busy = false;
     this._refresh = null;
+    this._timerInterval = null;
+    this._timerBaseSeconds = null;
+    this._timerBaseAt = 0;
+    this._timerSourceSig = null;
+  }
+
+  connectedCallback() {
+    this._syncTimerTicker();
+  }
+
+  disconnectedCallback() {
+    this._stopTimerTicker();
   }
 
   setConfig(config) {
@@ -79,15 +91,22 @@ class XiaomiCookerCard extends HTMLElement {
     }
     // Refresh whenever any displayed cooker state/sensor changes so controls like
     // Start/Stop stay in sync. Avoid rebuilding while typing to keep focus.
+    this._syncTimerSource();
     const sig = this.stateSignature();
     if (sig === this._stateSig) return;
     this._stateSig = sig;
-    if (this._queryFocused) return;
+    if (this._queryFocused) {
+      this._updateTimerDisplay();
+      this._syncTimerTicker();
+      return;
+    }
     this.render();
   }
 
   stateSignature() {
-    const entities = this._cooker?.entities || {};
+    const entities = { ...(this._cooker?.entities || {}) };
+    const timerId = this._timerEntityId();
+    if (timerId) entities.timer_remaining = timerId;
     return JSON.stringify(
       Object.keys(entities)
         .sort()
@@ -114,6 +133,7 @@ class XiaomiCookerCard extends HTMLElement {
       current_action: find("current_action"),
       recipe_id: find("active_recipe_id"),
       current_mode: find("cook_mode_name"),
+      timer_remaining: find("timer_remaining") || find("timer_seconds"),
       library: find("recipe_library"),
       translation: find("recipe_translation_status"),
       refreshing: find("recipe_refresh_status"),
@@ -141,6 +161,63 @@ class XiaomiCookerCard extends HTMLElement {
   attribute(key, name) {
     const id = this.entity(key);
     return this._hass?.states?.[id]?.attributes?.[name];
+  }
+
+  _timerEntityId() {
+    return (
+      this._config.timer_remaining_entity ||
+      this._config.timer_remaining ||
+      this.entity("timer_remaining")
+    );
+  }
+
+  _syncTimerSource() {
+    const id = this._timerEntityId();
+    const state = id ? this._hass?.states?.[id]?.state : null;
+    const signature = `${id || ""}:${state ?? ""}`;
+    if (signature === this._timerSourceSig) return;
+    this._timerSourceSig = signature;
+    const seconds = Number.parseFloat(state);
+    this._timerBaseSeconds = Number.isFinite(seconds)
+      ? Math.max(0, Math.round(seconds))
+      : null;
+    this._timerBaseAt = Date.now();
+  }
+
+  _timerSeconds() {
+    if (this._timerBaseSeconds === null) return null;
+    const elapsed = Math.max(0, Math.floor((Date.now() - this._timerBaseAt) / 1000));
+    return Math.max(0, this._timerBaseSeconds - elapsed);
+  }
+
+  _timerDisplay() {
+    const seconds = this._timerSeconds();
+    if (seconds === null) return "—";
+    const total = Math.round(seconds);
+    const minutes = Math.floor(total / 60);
+    const remaining = total % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`;
+  }
+
+  _updateTimerDisplay() {
+    const node = this.shadowRoot?.querySelector?.("[data-timer-remaining]");
+    if (node) node.textContent = this._timerDisplay();
+  }
+
+  _syncTimerTicker() {
+    const running = Boolean(this._hass && this._timerEntityId() && !this.isIdle());
+    if (running && !this._timerInterval) {
+      this._timerInterval = setInterval(() => this._updateTimerDisplay(), 5000);
+      return;
+    }
+    if (!running) this._stopTimerTicker();
+  }
+
+  _stopTimerTicker() {
+    if (this._timerInterval) {
+      clearInterval(this._timerInterval);
+      this._timerInterval = null;
+    }
   }
 
   displayName(recipe) {
@@ -370,6 +447,7 @@ class XiaomiCookerCard extends HTMLElement {
 
   render() {
     if (!this.shadowRoot) return;
+    this._syncTimerSource();
     this._stateSig = this.stateSignature();
     this._renderedSig = this._stateSig;
     const active = this.shadowRoot.activeElement;
@@ -548,6 +626,7 @@ class XiaomiCookerCard extends HTMLElement {
           margin: 12px 0;
         }
         .grid.single { grid-template-columns: 1fr; }
+        .grid.status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .metric {
           padding: 8px;
           border-radius: 8px;
@@ -645,7 +724,6 @@ class XiaomiCookerCard extends HTMLElement {
       </style>
       <ha-card class="card">
         <h2>${escapeHtml(name)}</h2>
-        <p class="muted">Local miIO control. The token is never shown.</p>
         ${
           warning
             ? `<div class="warning">Translation: ${escapeHtml(warning)}</div>`
@@ -659,9 +737,12 @@ class XiaomiCookerCard extends HTMLElement {
         ${refreshProgress}
         ${
           cooker
-            ? `<div class="grid single">
+            ? `<div class="grid status">
                 <div class="metric"><span>Current action</span><strong>${escapeHtml(
                   this.state("current_action") || this.state("status")
+                )}</strong></div>
+                <div class="metric"><span>Timer remaining</span><strong data-timer-remaining>${escapeHtml(
+                  this._timerDisplay()
                 )}</strong></div>
               </div>`
             : ""
@@ -802,6 +883,7 @@ class XiaomiCookerCard extends HTMLElement {
         input.setSelectionRange(restoreQueryFocus, restoreQueryFocus);
       }
     }
+    this._syncTimerTicker();
   }
 }
 

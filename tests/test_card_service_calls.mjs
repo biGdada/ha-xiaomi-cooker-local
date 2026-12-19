@@ -130,10 +130,21 @@ assert.equal(calls.at(-1).return_response, true);
 card._hass.states = {
   "sensor.rice_cooker_current_action": { state: "External Recipe" },
   "sensor.rice_cooker_active_recipe_id": { state: "unknown" },
+  "kitchen_rice_cooker_timer_remaining": { state: "600" },
 };
 const fallback = card.fallbackCooker();
 assert.equal(fallback.entities.current_action, "sensor.rice_cooker_current_action");
 assert.equal(fallback.entities.recipe_id, "sensor.rice_cooker_active_recipe_id");
+assert.equal(fallback.entities.timer_remaining, "kitchen_rice_cooker_timer_remaining");
 assert.equal(fallback.entities.cook_duration, undefined);
+
+// Timer remaining counts down locally between HA sensor updates.
+card._config = {};
+card._cooker = { device_id: "dev-1", entities: { timer_remaining: "kitchen_rice_cooker_timer_remaining" } };
+card._timerSourceSig = null;
+card._syncTimerSource();
+assert.equal(card._timerDisplay(), "10:00");
+card._timerBaseAt = Date.now() - 10000;
+assert.equal(card._timerDisplay(), "09:50");
 
 console.log("card service payloads ok");

@@ -40,6 +40,7 @@ _ENTITY_LOOKUPS: tuple[tuple[str, str, str], ...] = (
     ("current_action", "sensor", "current_action"),
     ("recipe_id", "sensor", "active_recipe_id"),
     ("current_mode", "sensor", "cook_mode_name"),
+    ("timer_remaining", "sensor", "timer_seconds"),
     ("library", "sensor", "recipe_library"),
     ("translation", "sensor", "recipe_translation_status"),
     ("refreshing", "sensor", "recipe_refresh_status"),
